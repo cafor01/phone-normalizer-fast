@@ -84,6 +84,12 @@ standard input or standard output.
   128-byte character-class lookup table, a reused per-line digit buffer, packed calling-code
   metadata (length bitmask + trunk bit + leading-digit rule) in two lookup arrays, and a
   preallocated output buffer written once. The semantics were kept identical and retested.
+- **Further hot-path edits.** Two more passes tightened the per-line loop: (1) digits are
+  recognized with a direct byte-range branch instead of a class-table lookup, and (2) the
+  scanner walks directly to each line's LF (handling CRLF and EOF) rather than calling
+  `indexOf` and making a separate line-end prepass per line. Extension tails still find
+  their own line end only on lines that contain a letter or `#`. Both edits were followed by
+  byte-exact runs of all examples, the oracle fuzz corpus, and boundary tests.
 - **No regex backtracking.** Extension validation and character filtering are explicit
   byte loops, so input cannot trigger backtracking.
 - **Determinism.** No randomness, no timestamps, no environment-dependent output bytes.
@@ -110,9 +116,12 @@ supported standard JavaScript/TypeScript syntax and built-in modules).
   `ext.` variants) — all PASS.
 - **Determinism:** two consecutive runs on `p1-practice` produced identical output bytes.
 - **Performance:** a synthetic 57,200-line / 1,067,012-byte mixture (larger than the largest
-  hidden case, with mixed LF/CRLF) ran in about 0.12 s wall time locally including Node start,
-  well under the 1.9 s per-case cap. The implementation reads the whole input buffer, scans
-  each line once, and writes the entire output with a single `writeFileSync` call.
+  hidden case, with mixed LF/CRLF) ran in about 0.10–0.17 s wall time locally including Node
+  start, well under the 1.9 s per-case cap. Interleaved CPU-time runs before vs. after the
+  hot-path edits measured a median drop from 143.9 ms to 138.8 ms on the 1.07 MB input, and
+  from 279.1 ms to 250.3 ms on an amplified 572,000-line / 10.67 MB input (Node start
+  included). The implementation reads the whole input buffer, scans each line once, and
+  writes the entire output with a single `writeFileSync` call.
 
 ## Notes
 

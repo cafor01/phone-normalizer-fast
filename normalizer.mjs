@@ -117,36 +117,58 @@ put(972, true, 0, [8, 9]);
 
 let pos = 0;
 while (pos < inputLen) {
-  let end = input.indexOf(10, pos);
-  if (end === -1) end = inputLen;
-  let e = end;
-  if (e > pos && input[e - 1] === 13) e--;
-
   let nd = 0;
   let plus = false;
   let hasDigit = false;
   let bad = false;
+  let lineEnd = inputLen;
 
-  // Steps 1 and 2 in one pass over the line.
+  // Steps 1 and 2 in one pass directly to the line's LF.
   let i = pos;
-  scan: while (i < e) {
+  scan: while (i < inputLen) {
     const c = input[i];
-    const k = cls[c];
-    if (k === CLS_DIGIT) {
+    if (c === 10) {
+      lineEnd = i;
+      break scan;
+    }
+    if (c === 13) {
+      if (i + 1 === inputLen) {
+        lineEnd = i;
+        break scan;
+      }
+      if (input[i + 1] === 10) {
+        lineEnd = i + 1;
+        break scan;
+      }
+      bad = true;
+      break scan;
+    }
+    if (c >= 48 && c <= 57) {
       digits[nd++] = c;
       hasDigit = true;
       i++;
-    } else if (k === CLS_NOISE) {
+      continue;
+    }
+    const k = cls[c];
+    if (k === CLS_NOISE) {
       i++;
-    } else if (k === CLS_PLUS) {
+      continue;
+    }
+    if (k === CLS_PLUS) {
       if (plus || hasDigit) {
         bad = true;
         break scan;
       }
       plus = true;
       i++;
-    } else if (k === CLS_TAIL) {
-      // The tail from i to e must be an extension.
+      continue;
+    }
+    if (k === CLS_TAIL) {
+      // The tail from i to the end of the line must be an extension.
+      let lf = i;
+      while (lf < inputLen && input[lf] !== 10) lf++;
+      let e = lf;
+      if (e > i && input[e - 1] === 13) e--;
       let j = i;
       const m = input[j];
       if (m === 35) {
@@ -199,12 +221,17 @@ while (pos < inputLen) {
         bad = true;
         break scan;
       }
-      i = e;
-      break scan;
-    } else {
-      bad = true;
+      lineEnd = lf;
       break scan;
     }
+    bad = true;
+    break scan;
+  }
+
+  if (bad) {
+    let lf = i;
+    while (lf < inputLen && input[lf] !== 10) lf++;
+    lineEnd = lf;
   }
 
   if (!bad && hasDigit) {
@@ -226,7 +253,7 @@ while (pos < inputLen) {
         out[o++] = 49;
         for (let k = 0; k < 10; k++) out[o++] = digits[k];
         out[o++] = 10;
-        pos = end + 1;
+        pos = lineEnd + 1;
         continue;
       }
     }
@@ -294,7 +321,7 @@ while (pos < inputLen) {
     out[o++] = 68; // D
     out[o++] = 10; // \n
   }
-  pos = end + 1;
+  pos = lineEnd + 1;
 }
 
 writeFileSync(outputDir + '/' + id + '.out', out.subarray(0, o));
